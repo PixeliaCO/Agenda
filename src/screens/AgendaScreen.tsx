@@ -19,7 +19,7 @@ import type { AgendaViewTab } from '../types/agenda';
 import type { Reminder, CreateReminderInput, UpdateReminderInput } from '../types/reminder';
 import { buildHoursLabelsWithOptional30 } from '../utils/scheduleHours';
 import {
-  formatDisplayDate,
+  formatAgendaBarDate,
   formatMonthName,
   formatWeekMonthYearRange,
   getWeekNumber,
@@ -94,6 +94,13 @@ export function AgendaScreen() {
   const titleEditDraftRef = useRef('');
   /** Tras mover una cita de día: conservar la selección al cambiar `selectedDate`. */
   const moveKeepSelectionRef = useRef<Reminder | null>(null);
+  /** Al ir a segundo plano: volver a hoy. No-op hasta que exista `returnToToday`. */
+  const returnToTodayRef = useRef<() => void>(() => {});
+  /**
+   * "Reprogramar" desde una alarma abre el evento (a veces otro día).
+   * No pisar esa navegación si la app pasa por background en esa ventana.
+   */
+  const skipReturnToTodayUntilRef = useRef(0);
   const [reminderDragActive, setReminderDragActive] = useState(false);
   const [, setScheduleRefreshKey] = useState(0);
 
@@ -133,7 +140,7 @@ export function AgendaScreen() {
   }, []);
 
   const selectedDayIndex = getDayIndexFromDate(selectedDate);
-  const displayDate = formatDisplayDate(selectedDate);
+  const displayDate = formatAgendaBarDate(selectedDate);
   const weekSunday = useMemo(() => getSundayOfWeek(weekAnchor), [weekAnchor]);
   const weekHeaderLabel = useMemo(() => formatWeekMonthYearRange(weekSunday), [weekSunday]);
   const weekNumber = useMemo(() => getWeekNumber(weekSunday), [weekSunday]);
@@ -251,6 +258,7 @@ export function AgendaScreen() {
 
   /** "Reprogramar" desde el aviso: abrir el modal de detalles de ese recordatorio (selector de fecha/hora). */
   const openReminderForReschedule = useCallback(async (reminderId: string) => {
+    skipReturnToTodayUntilRef.current = Date.now() + 2500;
     console.log('[AgendaAlarmBridge] openReminderForReschedule reminderId=' + reminderId);
     const r = await getReminderById(reminderId);
     if (!r) {
@@ -572,6 +580,45 @@ export function AgendaScreen() {
       });
     }
   };
+
+  const returnToToday = useCallback(() => {
+    commitPendingTitleEdit();
+    setInlineSlot(null);
+    setTitleEditReminderId(null);
+    setTitleEditDraft('');
+    titleEditReminderIdRef.current = null;
+    setSelectedReminder(null);
+    setDetailsVisible(false);
+    setDetailsInitialTarget(null);
+    setDetailsDefaultStartTime(undefined);
+    setDetailsDefaultTitle('');
+    setGoToDateVisible(false);
+    setOptionsVisible(false);
+    setActiveTab('day');
+    setSelectedDate(getTodayISO());
+    setWeekAnchor(new Date());
+    setMonthAnchor(new Date());
+  }, [commitPendingTitleEdit]);
+
+  useEffect(() => {
+    returnToTodayRef.current = returnToToday;
+  }, [returnToToday]);
+
+  /** Cerrar y volver a abrir deja el día de hoy, no la semana o el mes que se estaba mirando. */
+  useEffect(() => {
+    let prev = AppState.currentState;
+    const sub = AppState.addEventListener('change', (next) => {
+      const previous = prev;
+      prev = next;
+      const wentToBackground =
+        next === 'background' && (previous === 'active' || previous === 'inactive');
+      const returnedFromBackground = next === 'active' && previous === 'background';
+      if (!wentToBackground && !returnedFromBackground) return;
+      if (Date.now() < skipReturnToTodayUntilRef.current) return;
+      returnToTodayRef.current();
+    });
+    return () => sub.remove();
+  }, []);
 
   const handleHoy = () => {
     setSelectedDate(getTodayISO());

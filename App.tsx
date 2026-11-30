@@ -5,7 +5,7 @@
  */
 
 import React, { useEffect } from 'react';
-import { AppState, Platform, StyleSheet, Text, TextInput } from 'react-native';
+import { AppState, Platform, Text, TextInput } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -42,17 +42,10 @@ export default function App() {
     if (didApplyGlobalFont) return;
     didApplyGlobalFont = true;
 
-    // Text: forzar fontFamily aunque haya styles con fontWeight.
+    // Texto siempre en PixelOperator-Bold (legibilidad). fontWeight se ignora: la negrita va en el archivo de fuente.
     originalTextRender = originalTextRender ?? (Text as any).render;
     (Text as any).render = function render(...args: any[]) {
       const origin = originalTextRender.apply(this, args);
-      const flatStyle = StyleSheet.flatten(origin.props?.style) ?? {};
-      const weight = flatStyle.fontWeight;
-      const wantsBold =
-        flatStyle.fontFamily === 'PixelOperator-Bold' ||
-        weight === 'bold' ||
-        weight === '700' ||
-        weight === '600';
       return React.cloneElement(origin, {
         ...origin.props,
         allowFontScaling: false,
@@ -60,7 +53,7 @@ export default function App() {
         style: [
           origin.props?.style,
           {
-            fontFamily: wantsBold ? 'PixelOperator-Bold' : 'PixelOperator',
+            fontFamily: 'PixelOperator-Bold',
             fontWeight: 'normal',
           },
         ],
@@ -71,7 +64,7 @@ export default function App() {
     TextInput.defaultProps = TextInput.defaultProps ?? {};
     TextInput.defaultProps.style = [
       TextInput.defaultProps.style,
-      { fontFamily: 'PixelOperator', fontWeight: 'normal' },
+      { fontFamily: 'PixelOperator-Bold', fontWeight: 'normal' },
     ];
     (TextInput.defaultProps as any).allowFontScaling = false;
     (TextInput.defaultProps as any).maxFontSizeMultiplier = 1;

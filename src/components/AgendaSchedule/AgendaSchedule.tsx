@@ -15,6 +15,7 @@ import {
   Platform,
   KeyboardAvoidingView,
   Keyboard,
+  useWindowDimensions,
 } from 'react-native';
 import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,20 +41,27 @@ const KEYBOARD_SCROLL_EXTRA = 36;
 const MIN_ROW_HEIGHT = 28;
 const HOUR_ROW_HEIGHT = 28;
 /** Línea de separación entre horas: puntos dibujados (el borde `dotted` y el carácter · fallan en Android). */
-const ROW_DOT_COUNT = 64;
+const SEPARATOR_DOT = 2;
+const SEPARATOR_DOT_GAP = 3;
+const SEPARATOR_DOT_STEP = SEPARATOR_DOT + SEPARATOR_DOT_GAP;
 /**
- * Ancho del cajón de horas (texto centrado; sin estirar a todo el ancho).
- * Ajustado a etiquetas tipo "12:30" + padding interno simétrico.
+ * La hora va pegada al borde izquierdo (ya no hay barra de color).
+ * Ancho = "22:00" en PixelOperator (4 dígitos a 700/1600 em + ":" a 500/1600) más un margen mínimo.
  */
-const TIME_COLUMN_WIDTH = 62;
+const TIME_SCREEN_PAD = 2;
+const TIME_AFTER_PAD = 4;
+const TIME_LABEL_EM = 3300 / 1600;
 /** Separación cajón de títulos respecto a la columna hora+franja (algo menor = más ancho útil al título). */
 const SLOT_MARGIN_LEFT = 4;
 /** Padding interno del cajón de eventos (misma referencia vertical que la columna de horas) */
 const SLOT_BOX_PADDING = 3;
-/** Ancho de la franja de color (más ancha = mejor lectura y rebanadas al solapar). */
-const BAR_WIDTH = 14;
-/** Hueco entre franja y números de hora (evita que el texto roce la línea divisoria). */
-const TIME_FRANJA_GAP = 6;
+/**
+ * Sin columna de color a la izquierda de las horas.
+ * La barra de la cita se dibujaba ahí y el usuario la veía como rayas en el borde.
+ */
+const BAR_WIDTH = 0;
+/** Hueco entre la (ausente) franja y los números de hora. */
+const TIME_FRANJA_GAP = 0;
 /** Posición X donde empieza la columna de horas (tras franja + hueco). */
 const HOUR_COLUMN_LEFT = BAR_WIDTH + TIME_FRANJA_GAP;
 
@@ -310,7 +318,9 @@ export function AgendaSchedule({
   scrollFocusRequest = null,
 }: AgendaScheduleProps) {
   const { colors, fontScale } = usePreferences();
+  const { width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const [gridWidth, setGridWidth] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
   const rootOffsetRef = useRef({ x: 0, y: 0 });
   /** Enfoque explícito: tras cerrar un modal, `autoFocus` en el `TextInput` del título suele fallar. */
@@ -393,9 +403,19 @@ export function AgendaSchedule({
   }, [titleEditReminderId, onCommitTitleEdit, inlineSlot, hours, tryCommitInline]);
   const scaledMinRowHeight = Math.max(MIN_ROW_HEIGHT, Math.round(MIN_ROW_HEIGHT * fontScale));
   const fs = (n: number) => scaledFontSize(n, fontScale);
-  /** La columna de horas crece con el tamaño de letra para que "12:30" nunca se recorte. */
-  const timeColW = Math.round(TIME_COLUMN_WIDTH * Math.max(1, fontScale));
+  /** Solo el ancho de "22:00" para que el resto de la fila gane espacio. */
+  const timeFontSize = fs(14);
+  const timeColW =
+    Math.ceil(timeFontSize * TIME_LABEL_EM) + TIME_SCREEN_PAD + TIME_AFTER_PAD + 2;
   const timeColCombinedW = HOUR_COLUMN_LEFT + timeColW;
+  /** Puntos suficientes para llegar al borde derecho, también con la letra Grande. */
+  const rowDotCount = Math.max(
+    1,
+    Math.ceil(
+      Math.max(0, (gridWidth > 0 ? gridWidth : windowWidth) - timeColCombinedW) /
+        SEPARATOR_DOT_STEP
+    )
+  );
   const rowMinH = Math.max(MIN_ROW_HEIGHT, Math.round(MIN_ROW_HEIGHT * fontScale));
   const eventTitleFontSize = fs(14);
   const eventRowPaddingV = Math.max(2, Math.round(2 * fontScale));
@@ -465,8 +485,8 @@ export function AgendaSchedule({
     rowMinH,
   ]);
   const totalGridHeight = rowLayout.reduce((sum, r) => sum + r.heightPx, 0);
-  /** Índice de solape solo para partir la franja en tiras finas dentro de BAR_WIDTH (sin ensanchar la columna). */
-  const { laneById, maxLanes } = useMemo(() => assignEventLanes(reminders), [reminders]);
+  /** Carril de solape: ordena títulos cuando dos citas empiezan en la misma hora. */
+  const { laneById } = useMemo(() => assignEventLanes(reminders), [reminders]);
 
   const hasPinned = pinNoTime.length > 0;
 
@@ -546,10 +566,6 @@ export function AgendaSchedule({
     }
     return rows;
   }, [hours, hourMinutes, remindersByRowIndex, rowLayout, laneById]);
-  /** Hueco fino entre tiras solapadas + ancho de cada rebanada (jerarquía visual más clara). */
-  const FRANJA_SLICE_GAP = 1;
-  const usableBarW = Math.max(1, BAR_WIDTH - (maxLanes - 1) * FRANJA_SLICE_GAP);
-  const barSliceWidth = Math.max(1, Math.floor(usableBarW / maxLanes));
   const reminderColors = useMemo(
     () => [colors.reminderDefault, colors.reminderAlt1, colors.reminderAlt2, colors.reminderAlt3] as const,
     [colors]
@@ -819,12 +835,11 @@ export function AgendaSchedule({
           backgroundColor: colors.fieldFill,
         },
         pinnedRowSelected: { backgroundColor: colors.daySelectedBg },
-        /** Marco que encierra toda la cuadrícula (se distingue del fondo de la pantalla). */
+        /** Cuadrícula sin marco: las líneas verticales del lado izquierdo tapaban las horas. */
         gridWrapper: {
           minHeight: 400,
           alignSelf: 'stretch' as const,
-          borderWidth: 1,
-          borderColor: colors.line,
+          borderWidth: 0,
           borderRadius: 0,
           overflow: 'hidden' as const,
         },
@@ -832,36 +847,21 @@ export function AgendaSchedule({
         rowsContainer: {
           position: 'relative' as const,
         },
-        /** Fondo solo de la columna de franjas (no incluye la hora → evita bordes que “corten” el texto). */
+        /** Fondo de la columna de color, sin bordes (la barra de la cita va encima). */
         franjaZoneBackdrop: {
           position: 'absolute' as const,
           left: 0,
           top: 0,
           width: BAR_WIDTH,
           backgroundColor: colors.cardBackground,
-          borderWidth: 1,
-          borderColor: colors.line,
-          borderRightWidth: 0,
           zIndex: 0,
         },
-        /** Fondo solo de la columna de horas, separada visualmente de la franja. */
+        /** Fondo de la columna de horas, sin líneas verticales al lado de los números. */
         hourZoneBackdrop: {
           position: 'absolute' as const,
           top: 0,
           backgroundColor: colors.cardBackground,
-          borderWidth: 1,
-          borderColor: colors.line,
-          borderLeftWidth: 0,
           zIndex: 0,
-        },
-        /** Línea vertical entre columnas; zIndex 0 para no pintar encima del texto de la hora. */
-        timeColumnConnector: {
-          position: 'absolute' as const,
-          top: 0,
-          width: 1,
-          zIndex: 0,
-          backgroundColor: colors.line,
-          opacity: 0.55,
         },
         row: {
           flexDirection: 'row',
@@ -872,6 +872,8 @@ export function AgendaSchedule({
         /** Fila del calendario: cuerpo (hora + cajón) y debajo la línea punteada entre horas */
         scheduleRow: {
           flexDirection: 'column' as const,
+          alignSelf: 'stretch' as const,
+          width: '100%' as const,
           paddingLeft: 0,
           zIndex: 1,
           position: 'relative' as const,
@@ -902,9 +904,9 @@ export function AgendaSchedule({
           pointerEvents: 'none' as const,
         },
         hourRowSeparatorDot: {
-          width: 2,
-          height: 2,
-          marginRight: 3,
+          width: SEPARATOR_DOT,
+          height: SEPARATOR_DOT,
+          marginRight: SEPARATOR_DOT_GAP,
           backgroundColor: colors.textSecondary,
         },
         barPathOverlay: {
@@ -943,7 +945,7 @@ export function AgendaSchedule({
           shadowOffset: { width: 0, height: 4 },
         },
         dragGhostBar: {
-          width: BAR_WIDTH,
+          width: 8,
           borderRadius: 2,
           marginRight: 8,
           alignSelf: 'stretch' as const,
@@ -969,27 +971,27 @@ export function AgendaSchedule({
           flexShrink: 0,
           pointerEvents: 'box-none' as const,
         },
-        /** Columna 2: hora alineada a la derecha (como el Palm), centrada en vertical. */
+        /** Columna de la hora, pegada al borde izquierdo y centrada en vertical. */
         hourColumn: {
           width: timeColW,
           marginLeft: TIME_FRANJA_GAP,
           flexShrink: 0,
           justifyContent: 'center' as const,
-          alignItems: 'flex-end' as const,
-          paddingLeft: 2,
-          paddingRight: 8,
+          alignItems: 'flex-start' as const,
+          paddingLeft: TIME_SCREEN_PAD,
+          paddingRight: TIME_AFTER_PAD,
           zIndex: 2,
           pointerEvents: 'box-none' as const,
         },
         /** Solo ancho fijo: si lleva flex:1 roba espacio al texto de la hora (truncado "8:...") */
         barStrip: { position: 'relative' as const, flexShrink: 0 as const },
         timeLabel: {
-          fontSize: fs(14),
+          fontSize: timeFontSize,
           color: colors.textSecondary,
           fontFamily: 'PixelOperator',
           fontWeight: 'normal',
-          textAlign: 'right' as const,
-          alignSelf: 'flex-end' as const,
+          textAlign: 'left' as const,
+          alignSelf: 'flex-start' as const,
           flexShrink: 0,
           ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
         },
@@ -1211,7 +1213,13 @@ export function AgendaSchedule({
           ) : null}
         </View>
       ) : null}
-      <View style={[styles.gridWrapper, { minHeight: totalGridHeight }]}>
+      <View
+        style={[styles.gridWrapper, { minHeight: totalGridHeight }]}
+        onLayout={(e) => {
+          const w = Math.round(e.nativeEvent.layout.width);
+          setGridWidth((prev) => (prev === w ? prev : w));
+        }}
+      >
         <View style={styles.rowsContainer}>
           <View
             style={[styles.franjaZoneBackdrop, { height: totalGridHeight }]}
@@ -1225,17 +1233,6 @@ export function AgendaSchedule({
                 width: timeColW,
                 height: totalGridHeight,
               },
-            ]}
-            pointerEvents="none"
-          />
-          <View
-            style={[styles.timeColumnConnector, { left: HOUR_COLUMN_LEFT, height: totalGridHeight }]}
-            pointerEvents="none"
-          />
-          <View
-            style={[
-              styles.timeColumnConnector,
-              { left: HOUR_COLUMN_LEFT + timeColW, height: totalGridHeight },
             ]}
             pointerEvents="none"
           />
@@ -1534,7 +1531,7 @@ export function AgendaSchedule({
                     </View>
                   </View>
                   <View style={styles.hourRowSeparator} pointerEvents="none">
-                    {Array.from({ length: ROW_DOT_COUNT }, (_, di) => (
+                    {Array.from({ length: rowDotCount }, (_, di) => (
                       <View key={di} style={styles.hourRowSeparatorDot} />
                     ))}
                   </View>
@@ -1542,55 +1539,6 @@ export function AgendaSchedule({
               );
             }
           )}
-          {eventBarPaths.length > 0 ? (
-            <View
-              style={[styles.barPathOverlay, { width: BAR_WIDTH, height: totalGridHeight }]}
-              pointerEvents="none"
-            >
-              {eventBarPaths.map((p) => {
-                const lane = p.lane;
-                const sliceLeft = lane * (barSliceWidth + FRANJA_SLICE_GAP);
-                const sliceW = lane === maxLanes - 1 ? BAR_WIDTH - sliceLeft : barSliceWidth;
-                /** Carril más a la derecha se dibuja encima (zIndex mayor). */
-                const stackOrder = 10 + lane;
-                const dimmed = dragVisual?.reminderId === p.id;
-                return (
-                  <View
-                    key={p.id}
-                    style={[
-                      styles.eventIntervalBlock,
-                      {
-                        top: p.top,
-                        height: p.height,
-                        left: 0,
-                        width: BAR_WIDTH,
-                        zIndex: stackOrder,
-                        elevation: stackOrder,
-                        opacity: dimmed ? 0.3 : 1,
-                      },
-                    ]}
-                  >
-                    <View style={styles.eventBarSliceHost}>
-                      <View
-                        style={
-                          {
-                            position: 'absolute' as const,
-                            left: sliceLeft,
-                            top: 0,
-                            width: sliceW,
-                            height: '100%' as const,
-                            backgroundColor: p.color,
-                            borderRightWidth: lane < maxLanes - 1 ? 1 : 0,
-                            borderRightColor: colors.screenBackground,
-                          } as const
-                        }
-                      />
-                    </View>
-                  </View>
-                );
-              })}
-          </View>
-          ) : null}
         </View>
       </View>
     </ScrollView>

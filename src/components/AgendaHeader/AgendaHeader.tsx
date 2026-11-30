@@ -1,6 +1,6 @@
 /**
  * Cabecera de la pantalla de agenda (estilo Palm Datebook).
- * Fila 1: ◀ fecha (día + mes + año) ▶ en barra azul. Fila 2: abreviaturas de días a todo el ancho.
+ * Fila 1: ◀ fecha (día + mes) ▶ en barra azul. Fila 2: abreviaturas de días a todo el ancho.
  */
 
 import React, { useCallback, useMemo, useRef } from "react";
@@ -26,7 +26,7 @@ export type DayCellWindowRect = {
 };
 
 export type AgendaHeaderProps = {
-  /** Fecha para la barra azul: "24 junio 2026". */
+  /** Fecha para la barra azul: "14 de noviembre". */
   displayDate: string;
   selectedDayIndex: number;
   /** Día resaltado durante drag (p. ej. dedo sobre Mié); si null, solo `selectedDayIndex`. */
@@ -118,8 +118,7 @@ export function AgendaHeader({
         ...titleFont,
       },
       dateText: {
-        // 1.5x del tamaño anterior f(9): (9+5)*1.5 = 21 = f(16).
-        fontSize: f(16),
+        fontSize: f(24),
         color: colors.agendaDateChipText,
         ...titleFont,
         textAlign: "center",

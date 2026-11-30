@@ -2,7 +2,7 @@
  * Preferencias de la agenda: tamaño de letra, modo oscuro, hora militar y rango horario del día.
  */
 
-import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { lightTheme, darkTheme, type ThemeColors } from '../constants/theme';
 import { invalidateAlarmBehaviorCache } from '../services/alarmBehaviorService';
@@ -25,7 +25,7 @@ export type Preferences = {
 };
 
 const DEFAULT_PREFERENCES: Preferences = {
-  fontSize: 'normal',
+  fontSize: 'large',
   darkMode: false,
   useMilitaryTime: true,
   scheduleStartHour: 6,
@@ -108,14 +108,18 @@ const PreferencesContext = createContext<PreferencesContextValue | null>(null);
 
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
+  const hydratedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const raw = await AsyncStorage.getItem(STORAGE_KEY);
       const parsed = safeParseJson<Preferences>(raw);
+      // Sin valor guardado: Grande. Si el usuario ya eligió un tamaño, se respeta.
+      const next = parsed ? sanitizePreferences(parsed) : { ...DEFAULT_PREFERENCES };
       if (cancelled) return;
-      if (parsed) setPreferences(sanitizePreferences(parsed));
+      hydratedRef.current = true;
+      setPreferences(next);
     })();
     return () => {
       cancelled = true;
@@ -123,6 +127,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   }, []);
 
   useEffect(() => {
+    if (!hydratedRef.current) return;
     void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
     invalidateAlarmBehaviorCache();
   }, [preferences]);

@@ -88,7 +88,7 @@ export function MonthView({
         },
         dayCellLastCol: { borderRightWidth: 0 },
         dayCellLastRow: { borderBottomWidth: 0 },
-        dayCellOtherMonth: { opacity: 0.35 },
+        dayCellOtherMonth: { opacity: 1 },
         /** Envuelve siempre el número para que la casilla mida igual esté o no seleccionada. */
         dayNumberBadge: {
           minWidth: Math.round(fs(14) * 1.5),

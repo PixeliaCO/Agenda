@@ -39,6 +39,13 @@ export function formatDisplayDate(dateISO: string): string {
   return `${day} ${month} ${y}`;
 }
 
+/** Barra azul de la agenda: "14 de noviembre" (sin año). */
+export function formatAgendaBarDate(dateISO: string): string {
+  const [, m, day] = dateISO.split('-').map(Number);
+  const month = MONTHS_LONG[m - 1].toLowerCase();
+  return `${day} de ${month}`;
+}
+
 function pad2(n: number): string {
   return n < 10 ? '0' + n : String(n);
 }
